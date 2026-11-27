@@ -1,0 +1,262 @@
+<script type="text/javascript" src="jquery.js"></script>
+<script type="text/javascript" src="api-root.js"></script>
+
+<style>
+	#identification {display:none;}
+	.hidden {display:none;}
+	.red {color:red;}
+</style>
+
+<script>
+ 
+	var cache = {
+		"apiRoot" : false,
+		"hash" : false, 
+		"pseudo" : false
+	}; 
+	
+	function autologin(numAPI) {
+		if(numAPI == undefined) numAPI = 0; 
+		cache.apiRoot = roots[numAPI].root; 
+		cache.pseudo = roots[numAPI].pseudo; 
+		cache.hash = roots[numAPI].hash; 
+		$("#serveur select option:eq(" + numAPI+1 + ")").prop("selected","selected");
+		$("#pseudo")
+			.html("Pseudo : " + cache.pseudo).show();
+		 chargerArticles(0);
+		 
+		 // sélectionner le premier des articles chargés s'il existe => impossible car chargerArticles est asynchrone 
+	}
+	
+	function chargerArticle(meta) {
+		console.log(meta);
+		// récupération des paragraphes de cet article
+		// GET /paragraphes ?hash + idarticle 
+		// {{api-root}}/articles/4082/paragraphes
+		// affichage dans le fieldset des paragraphes
+		$.getJSON(cache.apiRoot + "/articles/" + meta.id + "/paragraphes", 
+					{hash: cache.hash},
+					function (oRep){
+		var i;
+	/*{
+    "version": 1.3,
+    "success": true,
+    "status": 200,
+    "apiname": "paragraphes",
+    "paragraphes": [
+        {
+            "id": "9445",
+            "contenu": "atta",
+            "ordre": "7"
+        }
+    ]
+}*/
+				console.log(oRep);
+				for(i=0;i<oRep.paragraphes.length;i++) {
+					$("#contenu").append(
+					
+						$("<p>")
+							.html(oRep.paragraphes[i].contenu)
+						); 
+				}
+		});
+		
+		$("#paragraphes").show("slow");
+	}
+	
+	function chargerArticles(numArticle) {
+		// remplir menu select des articles 
+		// afficher le fieldset des articles
+		$("#articles").show("slow");
+		// req AJAX vers GET /articles ?hash 
+		
+		$.getJSON(cache.apiRoot + "/articles", 
+							{hash: cache.hash},
+							function (oRep){
+			var i;
+/*
+{
+    "version": 1.3,
+    "success": true,
+    "status": 200,
+    "apiname": "paragraphes",
+    "articles": [
+        {
+            "id": "4082",
+            "titre": "m"
+        }
+    ]
+}*/
+				// <option selected disabled>Choisir l'article</option>
+				console.log(oRep); 
+				$("select", "#articles").empty();
+				$("select", "#articles").append(
+					$("<option>")
+								.html("Choisir l'article")
+								.attr("selected","selected")
+								.attr("disabled","disabled")
+				);
+				 
+				for (i=0;i<oRep.articles.length;i++) {
+					$("select", "#articles")
+						.append(
+							$("<option>")
+								.html(oRep.articles[i].titre)
+								.data(oRep.articles[i])
+						); 
+				}
+				
+				// si on doit sélectionner un article 
+				// on le sélectionne 
+				
+				if (numArticle != undefined) {
+					console.log("autolog");
+					$("#articles select option:eq(" + numArticle+1 +")").prop("selected",true);
+					$("#articles select").change();
+				} 
+		}); // fin get /articles 
+		
+	} // fin chargerArticles
+	
+	$(document).ready(function(){
+	
+		$("#paragraphes input[value='+']")
+			.click(function(){
+				console.log("click + ");
+				var contenu = $(this).prev().val(); 
+				if (contenu =="") contenu = "nouveau";
+				console.log(contenu);
+				
+				var jP = $("<p>")
+						.html(contenu); 
+						
+				$("#contenu").append(jP); 
+					
+				
+				$.ajax({
+					type: "POST",
+					url: cache.apiRoot + "/articles/" + 
+						$("select option:selected", "#articles").data("id")
+					+ "/paragraphes",
+					headers: {"hash":cache.hash},
+					data: {"contenu":contenu},
+					dataType: "json",
+					success: function(oRep){
+						console.log(oRep.paragraphe);
+						jP.data(oRep.paragraphe);
+						jP.html("data a bien ete affectee ! ");
+					},
+					error: function(){
+						$("#msg").html("Erreur d'ajout !").show();
+					},	
+				}); // fin ajax POST paragraphe
+		}); 
+				
+		// reaction au changement dans le menu déroulant des articles 
+		$("select","#articles").change(function(){
+			// quelle est l'option sélectionnée ? 
+			// console.log($("option:selected",$(this)));
+			// quelles sont ses données ? 
+			// var id = $("option:selected",$(this)).data("id"); 
+			chargerArticle($("option:selected",$(this)).data()); 
+		}); // fin change select articles
+		
+		
+		// click sur btn OK pour s'identifier
+		$("#identification input[value='OK']").click(function(){
+				console.log("OK identification");
+				//var user = $("#identification input[type='text']").val(); 
+				//var password = $("#identification input[type='password']").val();
+				var user = $("input[type='text']", $(this).parent()).val();
+				var password = $("input[type='password']", $(this).parent()).val();
+				console.log("user: "+user+" pass:"+password);
+				
+				$.ajax({
+					type: "POST",
+					url: cache.apiRoot + "/authenticate",
+					//headers: {"debug-data":true},
+					data: {"user":user,"password":password},
+					dataType: "json",
+					success: function(oRep){
+						
+						console.log(oRep); 
+						$("#msg").hide(); // cache message d'erreur 
+						cache.hash = oRep.hash;
+						cache.pseudo = user; 
+						$("#pseudo").html("Pseudo : " + cache.pseudo).show();						
+						$("#identification").hide(); 
+						chargerArticles();  
+					},
+					error: function(){
+						$("#msg").html("Erreur d'identification !").show();
+					},	
+				}); // fin ajax POST authenticate
+				
+		}); // fin click OK #identification
+		
+		// reaction au changement dans le menu déroulant des api 
+		$("select","#serveur").change(function(){
+			// $(this) denote le select 
+			cache.apiRoot = $("option:selected", $(this)).html(); 
+			console.log("API root : " + cache.apiRoot);	
+			$("#identification").show("slow");
+			$("#articles").hide(); 
+			cache.pseudo = false; 
+			$("#pseudo").html("").hide();	
+			
+		}); // fin change select root
+		
+		// remplissage du select des api 
+		for(i=0;i<roots.length;i++) {
+			$("select","#serveur").append(
+				// "<option>" + roots[i].root + "</option>"
+				$("<option>")
+					.html(roots[i].root)
+			);
+		} // fin remplissage du select des api 
+		
+
+		
+		autologin();
+	}); // fin doc.ready
+	
+</script>
+
+<body>
+
+	<fieldset id="serveur">
+		<legend>Serveur</legend>
+		<select>
+			<option selected disabled>Choisir la racine de l'API</option>
+		</select>
+		<div class="hidden" id="pseudo"></div>
+	</fieldset>
+	
+	<fieldset class="hidden" id="identification">
+		<legend>Identification</legend>
+		Pseudo : <input type="text" value=""/> <br />
+		Password : <input type="password" value="" /> <br />
+		<input type="button" value="OK"/>
+		<div class="hidden red" id="msg"></div>
+	</fieldset>
+	
+	<fieldset  class="hidden"  id="articles">
+		<legend>Articles</legend>
+		<select>
+			<option selected disabled>Choisir l'article</option>
+		</select>
+		<div class="hidden" id="pseudo"></div>
+	</fieldset>
+	
+		<fieldset  class="hidden"  id="paragraphes">
+		<input type="text" />
+		<input type="button" value="+" />
+		<legend>Paragraphes</legend>
+		<div id="contenu"></div>
+	</fieldset>
+	
+
+</body>
+
+	
+
