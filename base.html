@@ -5,6 +5,10 @@
 	#identification {display:none;}
 	.hidden {display:none;}
 	.red {color:red;}
+	.disabled {color:grey;font-style:italic;}
+
+	#contenu p:not(.disabled):hover {cursor:pointer;}
+	
 </style>
 
 <script>
@@ -38,25 +42,15 @@
 					{hash: cache.hash},
 					function (oRep){
 		var i;
-	/*{
-    "version": 1.3,
-    "success": true,
-    "status": 200,
-    "apiname": "paragraphes",
-    "paragraphes": [
-        {
-            "id": "9445",
-            "contenu": "atta",
-            "ordre": "7"
-        }
-    ]
-}*/
+
 				console.log(oRep);
 				for(i=0;i<oRep.paragraphes.length;i++) {
 					$("#contenu").append(
 					
+						// NB : penser à mettre en oeuvre une approche COMPOSANT 
 						$("<p>")
 							.html(oRep.paragraphes[i].contenu)
+							.data(oRep.paragraphes[i])
 						); 
 				}
 		});
@@ -111,6 +105,7 @@
 				
 				if (numArticle != undefined) {
 					console.log("autolog");
+										
 					$("#articles select option:eq(" + numArticle+1 +")").prop("selected",true);
 					$("#articles select").change();
 				} 
@@ -118,39 +113,49 @@
 		
 	} // fin chargerArticles
 	
+	$(document).on("mouseover",
+									"#contenu p", 
+									function(){
+		console.log($(this).data()); 							
+	});
+	
 	$(document).ready(function(){
 	
-		$("#paragraphes input[value='+']")
-			.click(function(){
-				console.log("click + ");
-				var contenu = $(this).prev().val(); 
-				if (contenu =="") contenu = "nouveau";
-				console.log(contenu);
+	$("#paragraphes input[value='+']").click(function(){
+		// crée un P. côté client  
+		var contenu = $(this).prev().val(); 
+		if (contenu=="") contenu = "nouveau";
+		var jP = $("<p>")
+							.html(contenu)
+							.addClass("disabled");
+		$("#contenu").append(jP);
+		var url = cache.apiRoot + "/articles/" 
+				+ $("#articles option:selected").data("id")
+			 	+ "/paragraphes"; 
+		console.log(url);
+		// crée un P. côté serveur 
+		$.ajax({
+			type: "POST",
+			url: url,
+			headers: {"hash":cache.hash},
+			data: {"contenu":contenu},
+			dataType: "json",
+			success: function(oRep){
+				console.log(oRep);
+				// jP est contenu dans le scope de cette fonction 
+				// On associe au P (côté client)
+				// Les méta données du paragraphe (côté serveur) 
+				jP.data(oRep.paragraphe)
+					.removeClass("disabled");
 				
-				var jP = $("<p>")
-						.html(contenu); 
-						
-				$("#contenu").append(jP); 
-					
-				
-				$.ajax({
-					type: "POST",
-					url: cache.apiRoot + "/articles/" + 
-						$("select option:selected", "#articles").data("id")
-					+ "/paragraphes",
-					headers: {"hash":cache.hash},
-					data: {"contenu":contenu},
-					dataType: "json",
-					success: function(oRep){
-						console.log(oRep.paragraphe);
-						jP.data(oRep.paragraphe);
-						jP.html("data a bien ete affectee ! ");
-					},
-					error: function(){
-						$("#msg").html("Erreur d'ajout !").show();
-					},	
-				}); // fin ajax POST paragraphe
-		}); 
+			},
+			error: function(){
+				$("#msg").html("Erreur d'ajout !").show();
+			},	
+		}); // fin ajax POST paragraphe
+		  
+	}); 
+	
 				
 		// reaction au changement dans le menu déroulant des articles 
 		$("select","#articles").change(function(){
@@ -177,8 +182,7 @@
 					//headers: {"debug-data":true},
 					data: {"user":user,"password":password},
 					dataType: "json",
-					success: function(oRep){
-						
+					success: function(oRep){					
 						console.log(oRep); 
 						$("#msg").hide(); // cache message d'erreur 
 						cache.hash = oRep.hash;
@@ -201,6 +205,7 @@
 			console.log("API root : " + cache.apiRoot);	
 			$("#identification").show("slow");
 			$("#articles").hide(); 
+			$("#paragraphes").hide(); 
 			cache.pseudo = false; 
 			$("#pseudo").html("").hide();	
 			
@@ -249,11 +254,11 @@
 	</fieldset>
 	
 		<fieldset  class="hidden"  id="paragraphes">
-		<input type="text" />
-		<input type="button" value="+" />
-		<legend>Paragraphes</legend>
-		<div id="contenu"></div>
-	</fieldset>
+			<input type="text" />
+			<input type="button" value="+" />
+			<legend>Paragraphes</legend>
+			<div id="contenu"></div>
+		</fieldset>
 	
 
 </body>
